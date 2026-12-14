@@ -44,9 +44,8 @@ jobs:
 
       - name: Build APK
         run: |
-          mkdir -p ~/.buildozer/android/platform/android-sdk/licenses
-          echo "24333f8a63b6825ea9c5514f83c2829b004d1fee" > ~/.buildozer/android/platform/android-sdk/licenses/android-sdk-license
-          buildozer -v android debug
+          set -o pipefail
+          (yes || true) | buildozer -v android debug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
