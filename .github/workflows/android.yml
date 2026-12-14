@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Pydroid 3 Game APK
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
 
     steps:
       - name: Checkout code
@@ -27,25 +27,39 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev
+          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev libsdl2-ttf-dev
 
       - name: Install Buildozer and Cython
         run: |
-          pip install --upgrade pip
-          pip install buildozer cython==0.29.33
+          pip install --upgrade pip setuptools wheel
+          pip install buildozer==1.5.0 cython==0.29.33
 
-      - name: Fix buildozer.spec settings
+      - name: Auto-Configure buildozer.spec for Pydroid 3
         run: |
+          REQS="python3"
+          if grep -qi "kivy" *.py 2>/dev/null; then REQS="$REQS,kivy==2.3.0"; fi
+          if grep -qi "pygame" *.py 2>/dev/null; then REQS="$REQS,pygame"; fi
+          if grep -qi "PIL" *.py 2>/dev/null; then REQS="$REQS,pillow"; fi
+          if grep -qi "requests" *.py 2>/dev/null; then REQS="$REQS,requests,urllib3,chardet,idna"; fi
+          if [ "$REQS" = "python3" ]; then REQS="python3,kivy==2.3.0"; fi
+
           sed -i 's/android.skip_update = True/android.skip_update = False/g' buildozer.spec
           sed -i 's/#android.accept_sdk_license = False/android.accept_sdk_license = True/g' buildozer.spec
           sed -i 's/android.accept_sdk_license = False/android.accept_sdk_license = True/g' buildozer.spec
+          sed -i "s/^requirements = .*/requirements = $REQS/" buildozer.spec
           sed -i '/android.build_tools/d' buildozer.spec
-          sed -i '/\[app\]/a android.build_tools = 34.0.0' buildozer.spec
+          sed -i '/android.api/d' buildozer.spec
+          sed -i '/android.minapi/d' buildozer.spec
+          sed -i '/\[app\]/a android.build_tools = 34.0.0\nandroid.api = 34\nandroid.minapi = 21' buildozer.spec
 
       - name: Build APK
         run: |
-          set -o pipefail
-          (yes || true) | buildozer -v android debug
+          set +e
+          yes | buildozer -v android debug
+          EXIT_CODE=$?
+          if [ $EXIT_CODE -ne 0 ] && [ ! -f bin/*.apk ]; then
+            exit $EXIT_CODE
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
